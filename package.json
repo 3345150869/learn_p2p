@@ -1,0 +1,32 @@
+{
+  "name": "p2p",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node ./bin/www",
+    "dev": "nodemon ./bin/www",
+    "sign": "node ./signaling.js",
+    "sign:dev": "nodemon ./signaling.js",
+    "css:build": "npx tailwindcss build -i ./public/stylesheets/reset.css -o ./public/stylesheets/style.css",
+    "css:dev": "npx tailwindcss build -i ./public/stylesheets/reset.css -o ./public/stylesheets/style.css --watch"
+  },
+  "dependencies": {
+    "cookie-parser": "~1.4.4",
+    "cssnano": "^7.1.2",
+    "debug": "~2.6.9",
+    "ejs": "~2.6.1",
+    "express": "~4.16.1",
+    "express-session": "^1.18.2",
+    "http-errors": "~1.6.3",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "~1.9.1",
+    "socket.io": "^4.8.1",
+    "ws": "^8.16.0"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.22",
+    "nodemon": "^3.1.4",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.0"
+  }
+}

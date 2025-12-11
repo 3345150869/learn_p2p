@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <title>Login</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="stylesheet" href="/stylesheets/style.css" />
+    <style>
+      /* 手机端样式优化 */
+      @media (max-width: 768px) {
+        /* 登录容器在小屏幕上的优化 */
+        .max-w-md {
+          max-width: 100% !important;
+        }
+        
+        /* 输入框和按钮在小屏幕上的优化 */
+        input[type="text"],
+        input[type="password"],
+        button[type="submit"] {
+          font-size: 1rem !important;
+        }
+        
+        /* 表单间距在小屏幕上的调整 */
+        .space-y-4 > * + * {
+          margin-top: 1rem !important;
+        }
+      }
+    </style>
+  </head>
+  <body
+    class="flex flex-col justify-center items-center p-4 min-h-screen bg-gray-100"
+  >
+    <div class="p-8 w-full max-w-md bg-white rounded-lg shadow-lg">
+      <h1 class="mb-6 text-3xl font-bold text-center text-blue-600">登录</h1>
+      <form id="loginForm" method="post" class="space-y-4">
+        <div>
+          <label
+            for="username"
+            class="block mb-1 text-sm font-medium text-gray-700"
+            >用户名:</label
+          >
+          <input
+            type="text"
+            id="username"
+            name="username"
+            required
+            class="px-4 py-3 w-full rounded-lg border border-gray-300 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            placeholder="请输入用户名"
+          />
+        </div>
+
+        <div>
+          <label
+            for="password"
+            class="block mb-1 text-sm font-medium text-gray-700"
+            >密码:</label
+          >
+          <input
+            type="password"
+            id="password"
+            name="password"
+            required
+            class="px-4 py-3 w-full rounded-lg border border-gray-300 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            placeholder="请输入密码"
+          />
+        </div>
+
+        <button
+          type="submit"
+          class="py-3 w-full font-medium text-white bg-blue-600 rounded-lg transition-colors duration-300 cursor-pointer hover:bg-blue-700"
+        >
+          登录
+        </button>
+        
+        <!-- 错误信息显示 -->
+        <div id="errorMessage" class="mt-4 p-3 text-red-800 bg-red-50 rounded-lg hidden"></div>
+      </form>
+
+      <script>
+        document
+          .getElementById("loginForm")
+          .addEventListener("submit", function (e) {
+            e.preventDefault();
+            
+            // 隐藏之前的错误信息
+            const errorMessage = document.getElementById("errorMessage");
+            errorMessage.classList.add("hidden");
+
+            const username = document.getElementById("username").value;
+            const password = document.getElementById("password").value;
+
+            fetch("/api/auth/login", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ username, password }),
+            })
+              .then((response) => response.json())
+              .then((data) => {
+                if (data.code === 200) {
+                  // 登录成功后可以重定向到首页或其他页面
+                  window.location.href = "/";
+                } else {
+                  // 显示错误信息
+                  errorMessage.textContent = data.msg || "登录失败，请稍后重试";
+                  errorMessage.classList.remove("hidden");
+                }
+              })
+              .catch((error) => {
+                console.error("登录请求失败：", error);
+                const errorMessage = document.getElementById("errorMessage");
+                errorMessage.textContent = "登录请求失败，请稍后重试";
+                errorMessage.classList.remove("hidden");
+              });
+          });
+      </script>
+      <div class="mt-6 text-center">
+        <a
+          href="/"
+          class="font-medium text-blue-600 transition-colors duration-300 hover:text-blue-800"
+          >返回首页</a
+        >
+      </div>
+    </div>
+  </body>
+</html>

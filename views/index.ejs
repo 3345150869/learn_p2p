@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <title>P2P 通信</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="stylesheet" href="/stylesheets/style.css" />
+    <style>
+      /* 自定义样式 */
+      .user-list {
+        max-height: 400px;
+        overflow-y: auto;
+      }
+      .user-item {
+        transition: all 0.2s ease;
+      }
+      .user-item:hover {
+        background-color: #f0f9ff;
+      }
+      .user-item.active {
+        background-color: #dbeafe;
+        border-left: 4px solid #3b82f6;
+      }
+      .video-container {
+        position: relative;
+        width: 100%;
+        padding-top: 75%; /* 4:3 Aspect Ratio */
+        background-color: #000;
+      }
+      .video-container video {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .chat-window {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+      .message-list {
+        flex: 1;
+        overflow-y: auto;
+      }
+      .call-controls {
+        position: absolute;
+        bottom: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        background-color: rgba(0, 0, 0, 0.5);
+        padding: 10px;
+        border-radius: 25px;
+      }
+      
+      /* 手机端样式优化 */
+      @media (max-width: 768px) {
+        /* 头部优化 */
+        header {
+          padding: 10px;
+        }
+        
+        header h1 {
+          font-size: 1.25rem;
+        }
+        
+        /* 主内容区域优化 */
+        main {
+          padding: 10px;
+        }
+        
+        /* 视频容器优化 */
+        .video-container {
+          padding-top: 133%; /* 3:4 宽高比，更适合手机竖屏 */
+        }
+        
+        /* 按钮优化 */
+        button {
+          font-size: 0.875rem;
+          padding: 8px 16px;
+        }
+        
+        /* 聊天区域优化 */
+        #chatSection {
+          padding: 15px;
+        }
+        
+        .message-list {
+          height: 200px !important;
+        }
+        
+        /* 通话控制按钮优化 */
+        .call-controls button {
+          padding: 15px;
+          margin: 0 5px;
+        }
+        
+        /* 文件发送按钮在小屏幕上隐藏图标 */
+        label[for="fileInput"] svg,
+        #videoCallButton svg,
+        #audioCallButton svg {
+          display: none;
+        }
+        
+        /* 聊天和视频按钮在小屏幕上文字缩短 */
+        label[for="fileInput"] {
+          content: "文件";
+        }
+        
+        #videoCallButton {
+          content: "视频";
+        }
+        
+        #audioCallButton {
+          content: "语音";
+        }
+      }
+    </style>
+  </head>
+  <body class="flex flex-col min-h-screen bg-gray-100">
+    <!-- 头部 -->
+    <header class="p-4 text-white bg-blue-600 shadow-md">
+      <div class="container flex justify-between items-center mx-auto">
+        <h1 class="text-2xl font-bold">P2P 通信系统</h1>
+        <div class="flex items-center space-x-4">
+          <span class="text-sm"
+            >当前用户: <span id="currentUser" class="font-medium"></span
+          ></span>
+          <span
+            id="connectionStatus"
+            class="px-3 py-1 text-xs text-red-100 bg-red-600 rounded-full"
+            >未连接</span
+          >
+        </div>
+      </div>
+    </header>
+
+    <!-- 主内容 -->
+    <main class="container flex-1 p-4 mx-auto">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
+        <!-- 用户列表 -->
+        <div class="md:col-span-1">
+          <div class="p-4 bg-white rounded-lg shadow">
+            <h2 class="mb-4 text-lg font-bold text-gray-800">在线用户</h2>
+            <div id="userList" class="space-y-1 user-list">
+              <div class="py-4 text-center text-gray-500">加载中...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 聊天和视频区域 -->
+        <div class="md:col-span-3">
+          <!-- 视频通话区域 -->
+          <div id="videoSection" class="hidden mb-4">
+            <div class="p-4 bg-white rounded-lg shadow">
+              <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold text-gray-800">视频通话</h2>
+                <button
+                  id="hangupButton"
+                  class="px-4 py-2 text-white bg-red-600 rounded-lg hover:bg-red-700"
+                  style="font-size: 1rem; padding: 10px 20px;"
+                >
+                  挂断
+                </button>
+              </div>
+              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div class="video-container">
+                  <video
+                    id="localVideo"
+                    autoplay
+                    muted
+                    class="rounded-lg"
+                  ></video>
+                  <div
+                    class="absolute top-2 left-2 px-2 py-1 text-xs text-white bg-black bg-opacity-50 rounded"
+                  >
+                    本地视频
+                  </div>
+                </div>
+                <div class="video-container">
+                  <video id="remoteVideo" autoplay class="rounded-lg"></video>
+                  <div
+                    id="remoteVideoLabel"
+                    class="absolute top-2 left-2 px-2 py-1 text-xs text-white bg-black bg-opacity-50 rounded"
+                  >
+                    对方视频
+                  </div>
+                </div>
+              </div>
+              <div class="flex justify-center mt-4 space-x-4 call-controls">
+                <button
+                  id="toggleAudioButton"
+                  class="p-2 bg-white rounded-full hover:bg-gray-100"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="text-gray-700"
+                  >
+                    <path
+                      d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"
+                    ></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                  </svg>
+                </button>
+                <button
+                  id="toggleVideoButton"
+                  class="p-2 bg-white rounded-full hover:bg-gray-100"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="text-gray-700"
+                  >
+                    <rect
+                      x="2"
+                      y="2"
+                      width="20"
+                      height="20"
+                      rx="2.18"
+                      ry="2.18"
+                    ></rect>
+                    <line x1="7" y1="2" x2="7" y2="22"></line>
+                    <line x1="17" y1="2" x2="17" y2="22"></line>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <line x1="2" y1="7" x2="7" y2="12"></line>
+                    <line x1="2" y1="17" x2="7" y2="12"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 聊天区域 -->
+          <div id="chatSection" class="p-4 bg-white rounded-lg shadow">
+            <div class="flex justify-between items-center mb-4">
+              <h2 id="chatTitle" class="text-lg font-bold text-gray-800">
+                选择用户开始聊天
+              </h2>
+              <div class="flex space-x-2">
+                <label
+                  for="fileInput"
+                  class="px-4 py-3 text-white bg-green-600 rounded-lg cursor-pointer hover:bg-green-700 min-w-[80px] text-center"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="inline mr-1"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  <span class="hidden sm:inline">发送文件</span>
+                  <span class="sm:hidden">文件</span>
+                </label>
+                <input type="file" id="fileInput" accept="*/*" class="hidden" />
+                <button
+                  id="videoCallButton"
+                  class="px-4 py-3 text-white bg-purple-600 rounded-lg hover:bg-purple-700 min-w-[80px] text-center"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="inline mr-1"
+                  >
+                    <rect
+                      x="2"
+                      y="2"
+                      width="20"
+                      height="20"
+                      rx="2.18"
+                      ry="2.18"
+                    ></rect>
+                    <line x1="7" y1="2" x2="7" y2="22"></line>
+                    <line x1="17" y1="2" x2="17" y2="22"></line>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <line x1="2" y1="7" x2="7" y2="12"></line>
+                    <line x1="2" y1="17" x2="7" y2="12"></line>
+                  </svg>
+                  <span class="hidden sm:inline">视频通话</span>
+                  <span class="sm:hidden">视频</span>
+                </button>
+                <button
+                  id="audioCallButton"
+                  class="px-4 py-3 text-white bg-blue-600 rounded-lg hover:bg-blue-700 min-w-[80px] text-center"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="inline mr-1"
+                  >
+                    <path
+                      d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"
+                    ></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                  </svg>
+                  <span class="hidden sm:inline">语音通话</span>
+                  <span class="sm:hidden">语音</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 消息列表 -->
+            <div
+              id="messageList"
+              class="p-4 h-64 bg-gray-50 rounded-lg border border-gray-200 message-list"
+            >
+              <div class="text-sm text-center text-gray-500">
+                选择一个用户开始聊天
+              </div>
+            </div>
+
+            <!-- 消息输入 -->
+            <div class="flex mt-4 space-x-2">
+              <input
+                type="text"
+                id="messageInput"
+                placeholder="输入消息..."
+                disabled
+                class="flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                style="font-size: 1rem;"
+              />
+              <button
+                id="sendButton"
+                disabled
+                class="px-6 py-3 text-white bg-blue-600 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                style="font-size: 1rem; min-width: 80px;"
+              >
+                发送
+              </button>
+            </div>
+
+            <!-- 文件进度 -->
+            <div
+              id="fileProgress"
+              class="hidden p-3 mt-4 bg-yellow-50 rounded-lg border border-yellow-200"
+              style="font-size: 0.9rem;"
+            >
+              <div class="flex justify-between items-center mb-1">
+                <span
+                  id="fileName"
+                  class="text-sm font-medium text-yellow-800 truncate"
+                  style="max-width: 60%;"
+                ></span>
+                <span
+                  id="fileProgressPercent"
+                  class="text-sm font-medium text-yellow-800"
+                  >0%</span
+                >
+              </div>
+              <div class="w-full h-2.5 bg-yellow-200 rounded-full">
+                <div
+                  id="fileProgressBar"
+                  class="h-2.5 bg-yellow-600 rounded-full"
+                  style="width: 0%"
+                ></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 引入 Socket.IO 客户端库 -->
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+    <!-- 引入 P2P 通信库 -->
+    <script src="/javascripts/rtc.js"></script>
+
+    <script>
+      // 获取当前用户名（从登录信息中获取）
+      window.stunServers = <%- JSON.stringify(stunServers) %>
+      const currentUser = "<%= userInfo.username %>";
+      document.getElementById("currentUser").textContent = currentUser;
+      console.log(window.stunServers);
+
+      // 初始化 P2P 通信
+      // 使用当前页面的协议和主机名，动态设置信令服务器URL
+      const protocol = window.location.protocol.replace("http", "ws");
+      const host = window.location.hostname;
+      const signalingUrl = `${protocol}//${host}:3002`;
+      const token = "<%= token %>";
+      const p2p = new P2PCommunication(signalingUrl, currentUser, token);
+
+      // 获取 DOM 元素
+      const connectionStatus = document.getElementById("connectionStatus");
+      const userList = document.getElementById("userList");
+      const chatTitle = document.getElementById("chatTitle");
+      const messageList = document.getElementById("messageList");
+      const messageInput = document.getElementById("messageInput");
+      const sendButton = document.getElementById("sendButton");
+      const fileInput = document.getElementById("fileInput");
+      const fileProgress = document.getElementById("fileProgress");
+      const fileName = document.getElementById("fileName");
+      const fileProgressBar = document.getElementById("fileProgressBar");
+      const fileProgressPercent = document.getElementById(
+        "fileProgressPercent"
+      );
+      const videoCallButton = document.getElementById("videoCallButton");
+      const audioCallButton = document.getElementById("audioCallButton");
+      const videoSection = document.getElementById("videoSection");
+      const chatSection = document.getElementById("chatSection");
+      const hangupButton = document.getElementById("hangupButton");
+      const toggleAudioButton = document.getElementById("toggleAudioButton");
+      const toggleVideoButton = document.getElementById("toggleVideoButton");
+      const localVideo = document.getElementById("localVideo");
+      const remoteVideo = document.getElementById("remoteVideo");
+      const remoteVideoLabel = document.getElementById("remoteVideoLabel");
+
+      // 当前选择的用户
+      let selectedUser = null;
+      let isInCall = false;
+      let localStream = null;
+      let audioEnabled = true;
+      let videoEnabled = true;
+
+      // 更新连接状态显示
+      p2p.setOnConnectionStatusChange((status, targetUser) => {
+        let statusText = "";
+        let statusClass = "";
+
+        switch (status) {
+          case "connected":
+            statusText = "已连接";
+            statusClass = "bg-green-600 text-green-100";
+            break;
+          case "disconnected":
+            statusText = "未连接";
+            statusClass = "bg-red-600 text-red-100";
+            break;
+          case "error":
+            statusText = "连接错误";
+            statusClass = "bg-yellow-600 text-yellow-100";
+            break;
+          default:
+            statusText = "未知状态";
+            statusClass = "bg-gray-600 text-gray-100";
+        }
+
+        connectionStatus.textContent = statusText;
+        connectionStatus.className = `px-3 py-1 text-xs rounded-full ${statusClass}`;
+
+        // 更新用户连接状态
+        if (targetUser) {
+          updateUserConnectionStatus(targetUser, status);
+        }
+      });
+
+      // 处理在线用户列表
+      p2p.setOnOnlineUsers((users) => {
+        userList.innerHTML = "";
+
+        if (users.length === 0) {
+          userList.innerHTML =
+            '<div class="py-4 text-center text-gray-500">没有在线用户</div>';
+          return;
+        }
+
+        // 过滤掉当前用户
+        const otherUsers = users.filter((user) => user !== currentUser);
+
+        otherUsers.forEach((user) => {
+          const userItem = document.createElement("div");
+          userItem.className =
+            "user-item px-4 py-2 rounded-lg cursor-pointer border border-gray-200";
+          userItem.dataset.username = user;
+          userItem.innerHTML = `
+            <div class="flex justify-between items-center">
+              <span class="font-medium">${user}</span>
+              <span class="w-2 h-2 bg-gray-400 rounded-full status-dot"></span>
+            </div>
+          `;
+
+          // 点击用户项
+          userItem.addEventListener("click", () => {
+            selectUser(user);
+          });
+
+          userList.appendChild(userItem);
+        });
+      });
+
+      // 处理用户加入
+      p2p.setOnUserJoined((username) => {
+        // 如果用户不是当前用户，添加到在线用户列表
+        if (username !== currentUser) {
+          // 检查用户是否已经在列表中
+          const existingUser = document.querySelector(
+            `[data-username="${username}"]`
+          );
+          if (!existingUser) {
+            const userItem = document.createElement("div");
+            userItem.className =
+              "user-item px-4 py-2 rounded-lg cursor-pointer border border-gray-200";
+            userItem.dataset.username = username;
+            userItem.innerHTML = `
+              <div class="flex justify-between items-center">
+                <span class="font-medium">${username}</span>
+                <span class="w-2 h-2 bg-gray-400 rounded-full status-dot"></span>
+              </div>
+            `;
+
+            // 点击用户项
+            userItem.addEventListener("click", () => {
+              selectUser(username);
+            });
+
+            userList.appendChild(userItem);
+          }
+        }
+      });
+
+      // 处理用户离开
+      p2p.setOnUserLeft((username) => {
+        // 从在线用户列表中移除用户
+        const userItem = document.querySelector(
+          `[data-username="${username}"]`
+        );
+        if (userItem) {
+          userItem.remove();
+        }
+
+        // 如果列表为空，显示提示
+        if (userList.children.length === 0) {
+          userList.innerHTML =
+            '<div class="py-4 text-center text-gray-500">没有在线用户</div>';
+        }
+
+        // 如果离开的是当前选中的用户，取消选择
+        if (selectedUser === username) {
+          clearSelectedUser();
+        }
+      });
+
+      // 处理收到的消息
+      p2p.setOnMessageReceived((sender, message, type) => {
+        // 如果还没有选择用户，自动选择发送者
+        if (!selectedUser) {
+          selectUser(sender);
+        }
+
+        // 只显示当前选中用户的消息
+        if (selectedUser === sender) {
+          addMessage(sender, message, type);
+        }
+      });
+
+      // 处理文件进度
+      p2p.setOnFileProgress((sender, fileName, progress) => {
+        if (selectedUser === sender) {
+          showFileProgress(fileName, progress);
+        }
+      });
+
+      // 处理文件接收完成
+      p2p.setOnFileReceived((sender, file) => {
+        if (selectedUser === sender) {
+          hideFileProgress();
+          addMessage(sender, `发送了文件: ${file.name}`, "file", file);
+        }
+      });
+
+      // 处理媒体流
+      p2p.setOnStreamReceived((sender, kind, stream) => {
+        if (selectedUser === sender) {
+          if (kind === "video") {
+            remoteVideo.srcObject = stream;
+          } else if (kind === "audio") {
+            remoteVideo.srcObject = stream; // 音频和视频流可能是同一个
+          }
+        }
+      });
+
+      // 选择用户
+      function selectUser(username) {
+        // 移除之前选中的用户
+        document.querySelectorAll(".user-item").forEach((item) => {
+          item.classList.remove("active");
+        });
+
+        // 添加当前选中的用户
+        const userItem = document.querySelector(
+          `[data-username="${username}"]`
+        );
+        if (userItem) {
+          userItem.classList.add("active");
+        }
+
+        selectedUser = username;
+        chatTitle.textContent = `与 ${username} 聊天`;
+
+        // 清空消息列表
+        messageList.innerHTML =
+          '<div class="py-4 text-sm text-center text-gray-500">加载中...</div>';
+
+        // 启用聊天输入
+        messageInput.disabled = false;
+        sendButton.disabled = false;
+        videoCallButton.disabled = false;
+        audioCallButton.disabled = false;
+
+        // 创建连接
+        p2p.createConnection(username);
+      }
+
+      // 清除选中的用户
+      function clearSelectedUser() {
+        // 移除所有选中状态
+        document.querySelectorAll(".user-item").forEach((item) => {
+          item.classList.remove("active");
+        });
+
+        selectedUser = null;
+        chatTitle.textContent = "选择用户开始聊天";
+        messageList.innerHTML =
+          '<div class="py-4 text-sm text-center text-gray-500">选择一个用户开始聊天</div>';
+
+        // 禁用聊天输入
+        messageInput.disabled = true;
+        sendButton.disabled = true;
+        videoCallButton.disabled = true;
+        audioCallButton.disabled = true;
+      }
+
+      // 添加消息到消息列表
+      function addMessage(sender, message, type = "text", file = null) {
+        // 清空初始提示
+        if (
+          messageList.innerHTML.includes("选择一个用户开始聊天") ||
+          messageList.innerHTML.includes("加载中...")
+        ) {
+          messageList.innerHTML = "";
+        }
+
+        const messageElement = document.createElement("div");
+        messageElement.className = "mb-3 p-3 rounded-lg";
+
+        if (sender === currentUser) {
+          messageElement.className += " bg-blue-100 text-blue-800 ml-8";
+        } else {
+          messageElement.className += " bg-gray-100 text-gray-800 mr-8";
+        }
+
+        let messageContent = "";
+
+        if (type === "text") {
+          messageContent = `<div>${message}</div>`;
+        } else if (type === "file") {
+          const fileUrl = URL.createObjectURL(file);
+          messageContent = `<div class="flex items-center space-x-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <div>
+              <div class="font-medium">${message}</div>
+              <a href="${fileUrl}" download="${file.name}" class="text-xs text-blue-600 hover:underline">下载</a>
+            </div>
+          </div>`;
+        }
+
+        messageElement.innerHTML = `<div class="mb-1 text-xs font-medium">${sender}</div>${messageContent}`;
+        messageList.appendChild(messageElement);
+        messageList.scrollTop = messageList.scrollHeight;
+      }
+
+      // 显示文件进度
+      function showFileProgress(fileNameText, progress) {
+        fileName.textContent = fileNameText;
+        fileProgressBar.style.width = `${progress}%`;
+        fileProgressPercent.textContent = `${Math.round(progress)}%`;
+        fileProgress.classList.remove("hidden");
+      }
+
+      // 隐藏文件进度
+      function hideFileProgress() {
+        fileProgress.classList.add("hidden");
+      }
+
+      // 开始通话
+      async function startCall(video) {
+        if (!selectedUser) {
+          alert("请先选择一个用户");
+          return;
+        }
+
+        try {
+          // 获取本地媒体流
+          localStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: video,
+          });
+
+          localVideo.srcObject = localStream;
+
+          // 创建连接并添加媒体流
+          await p2p.createConnection(selectedUser, {
+            audio: true,
+            video: video,
+          });
+
+          // 显示视频区域
+          isInCall = true;
+          videoSection.classList.remove("hidden");
+          chatSection.classList.add("hidden");
+          remoteVideoLabel.textContent = `与 ${selectedUser} 通话`;
+        } catch (error) {
+          console.error("开始通话失败:", error);
+          alert("获取摄像头或麦克风失败，请检查权限设置");
+        }
+      }
+
+      // 挂断电话
+      function hangupCall() {
+        if (localStream) {
+          localStream.getTracks().forEach((track) => track.stop());
+          localStream = null;
+        }
+
+        localVideo.srcObject = null;
+        remoteVideo.srcObject = null;
+
+        isInCall = false;
+        videoSection.classList.add("hidden");
+        chatSection.classList.remove("hidden");
+      }
+
+      // 切换音频
+      function toggleAudio() {
+        if (!localStream) return;
+
+        audioEnabled = !audioEnabled;
+        localStream.getAudioTracks().forEach((track) => {
+          track.enabled = audioEnabled;
+        });
+
+        // 更新按钮样式
+        toggleAudioButton.classList.toggle("bg-red-600", !audioEnabled);
+      }
+
+      // 切换视频
+      function toggleVideo() {
+        if (!localStream) return;
+
+        videoEnabled = !videoEnabled;
+        localStream.getVideoTracks().forEach((track) => {
+          track.enabled = videoEnabled;
+        });
+
+        // 更新按钮样式
+        toggleVideoButton.classList.toggle("bg-red-600", !videoEnabled);
+      }
+
+      // 更新用户连接状态
+      function updateUserConnectionStatus(username, status) {
+        const userItem = document.querySelector(
+          `[data-username="${username}"]`
+        );
+        if (userItem) {
+          const statusDot = userItem.querySelector(".status-dot");
+          if (statusDot) {
+            switch (status) {
+              case "connected":
+                statusDot.className =
+                  "status-dot w-2 h-2 bg-green-500 rounded-full";
+                break;
+              case "disconnected":
+              case "error":
+                statusDot.className =
+                  "status-dot w-2 h-2 bg-red-500 rounded-full";
+                break;
+              default:
+                statusDot.className =
+                  "status-dot w-2 h-2 bg-yellow-500 rounded-full";
+            }
+          }
+        }
+      }
+
+      // 发送消息按钮点击事件
+      sendButton.addEventListener("click", () => {
+        const message = messageInput.value.trim();
+        if (message && selectedUser) {
+          p2p.sendMessage(selectedUser, message);
+          addMessage("我", message, "text");
+          messageInput.value = "";
+        }
+      });
+
+      // 回车键发送消息
+      messageInput.addEventListener("keypress", (event) => {
+        if (event.key === "Enter") {
+          sendButton.click();
+        }
+      });
+
+      // 文件选择事件
+      fileInput.addEventListener("change", () => {
+        const file = fileInput.files[0];
+        if (file && selectedUser) {
+          showFileProgress(file.name, 0);
+          p2p.sendFile(selectedUser, file);
+          fileInput.value = "";
+        }
+      });
+
+      // 视频通话按钮点击事件
+      videoCallButton.addEventListener("click", () => {
+        startCall(true);
+      });
+
+      // 语音通话按钮点击事件
+      audioCallButton.addEventListener("click", () => {
+        startCall(false);
+      });
+
+      // 挂断按钮点击事件
+      hangupButton.addEventListener("click", () => {
+        hangupCall();
+      });
+
+      // 切换音频按钮点击事件
+      toggleAudioButton.addEventListener("click", () => {
+        toggleAudio();
+      });
+
+      // 切换视频按钮点击事件
+      toggleVideoButton.addEventListener("click", () => {
+        toggleVideo();
+      });
+
+      // 页面关闭时清理资源
+      window.addEventListener("beforeunload", () => {
+        p2p.close();
+        if (localStream) {
+          localStream.getTracks().forEach((track) => track.stop());
+        }
+      });
+    </script>
+  </body>
+</html>
